@@ -1,0 +1,221 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../features/auth/presentation/screens/auth_screens.dart';
+import '../../features/chat/presentation/screens/chat_screens.dart';
+import '../../features/meetings/presentation/screens/meeting_screens.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
+import '../../features/profile/presentation/screens/profile_screens.dart';
+import '../../features/settings/presentation/screens/settings_screens.dart';
+import '../constants/app_constants.dart';
+import '../di/app_providers.dart';
+import '../widgets/app_shell_scaffold.dart';
+
+final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+/// Exposes a GoRouter instance wired to Riverpod session gating.
+final goRouterProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
+
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: AppRoutes.splash,
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) {
+      final gate = ref.read(sessionGateProvider);
+      final location = state.matchedLocation;
+
+      if (gate.status == SessionGateStatus.initializing) {
+        return location == AppRoutes.splash ? null : AppRoutes.splash;
+      }
+
+      const authRoutes = {
+        AppRoutes.onboarding,
+        AppRoutes.login,
+        AppRoutes.register,
+      };
+
+      if (gate.status == SessionGateStatus.unauthenticated) {
+        if (authRoutes.contains(location)) return null;
+        return AppRoutes.onboarding;
+      }
+
+      if (gate.status == SessionGateStatus.needsUsername) {
+        if (location == AppRoutes.setupUsername) return null;
+        return AppRoutes.setupUsername;
+      }
+
+      if (location == AppRoutes.splash ||
+          authRoutes.contains(location) ||
+          location == AppRoutes.setupUsername) {
+        return AppRoutes.chats;
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.setupUsername,
+        builder: (context, state) => const UsernameSetupScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return AppShellScaffold(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.chats,
+                builder: (context, state) => const ConversationListScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'new-group',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const CreateGroupScreen(),
+                  ),
+                  GoRoute(
+                    path: 'dm/:conversationId',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => PrivateChatScreen(
+                      conversationId:
+                          state.pathParameters['conversationId'] ?? '',
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'group/:conversationId',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => GroupChatScreen(
+                      conversationId:
+                          state.pathParameters['conversationId'] ?? '',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.discover,
+                builder: (context, state) => const DiscoverScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.meetings,
+                builder: (context, state) => const MeetingDashboardScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'create',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    builder: (context, state) => const CreateMeetingScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.notifications,
+                builder: (context, state) => const NotificationsScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.search,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const SearchUsersScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.profilePattern,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => UserProfileScreen(
+          handle: state.pathParameters['handle'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.meetingPreviewPattern,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => MeetingInvitationPreviewScreen(
+          roomId: state.pathParameters['roomId'] ?? '',
+        ),
+        routes: [
+          GoRoute(
+            path: 'prejoin',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => MeetingPreJoinScreen(
+              roomId: state.pathParameters['roomId'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: 'room',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => ActiveVideoConferenceScreen(
+              roomId: state.pathParameters['roomId'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: 'participants',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => ParticipantManagementScreen(
+              roomId: state.pathParameters['roomId'] ?? '',
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const AccountSettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'privacy',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => const PrivacySettingsScreen(),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  _RouterRefreshNotifier(Ref ref) {
+    _sub = ref.listen<SessionGateState>(
+      sessionGateProvider,
+      (_, _) => notifyListeners(),
+    );
+  }
+
+  late final ProviderSubscription<SessionGateState> _sub;
+
+  @override
+  void dispose() {
+    _sub.close();
+    super.dispose();
+  }
+}
