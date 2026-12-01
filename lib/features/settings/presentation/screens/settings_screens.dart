@@ -9,6 +9,8 @@ import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/kora_avatar.dart';
 import '../../../../core/widgets/kora_state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../chat/domain/entities/chat_models.dart';
+import '../../../chat/presentation/providers/chat_providers.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 
 class AccountSettingsScreen extends ConsumerWidget {
@@ -251,46 +253,81 @@ class AccountSettingsScreen extends ConsumerWidget {
   }
 }
 
-class PrivacySettingsScreen extends StatefulWidget {
+class PrivacySettingsScreen extends ConsumerWidget {
   const PrivacySettingsScreen({super.key});
 
   @override
-  State<PrivacySettingsScreen> createState() => _PrivacySettingsScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settingsAsync = ref.watch(privacySettingsProvider);
 
-class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
-  bool _readReceipts = true;
-  bool _showLastSeen = true;
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy settings')),
-      body: ListView(
-        children: [
-          SwitchListTile(
-            title: const Text('Read receipts'),
-            subtitle: const Text(
-              'Let contacts know when you have read their messages',
-            ),
-            value: _readReceipts,
-            onChanged: (value) => setState(() => _readReceipts = value),
-          ),
-          SwitchListTile(
-            title: const Text('Last seen & online presence'),
-            subtitle: const Text('Control visibility of your active status'),
-            value: _showLastSeen,
-            onChanged: (value) => setState(() => _showLastSeen = value),
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.block_rounded),
-            title: const Text('Blocked users'),
-            subtitle: const Text('Manage accounts you have blocked'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => context.push(AppRoutes.blockedUsers),
-          ),
-        ],
+      body: settingsAsync.when(
+        loading: () => const KoraSkeletonList(itemCount: 3),
+        error: (error, _) => KoraErrorState(
+          message: error.toString(),
+          onRetry: () => ref.invalidate(privacySettingsProvider),
+        ),
+        data: (settings) {
+          final notifier = ref.read(privacySettingsProvider.notifier);
+          return ListView(
+            children: [
+              SwitchListTile(
+                title: const Text('Read receipts'),
+                subtitle: const Text(
+                  'Let contacts see when you have read their messages',
+                ),
+                value: settings.readReceiptsEnabled,
+                onChanged: (value) => notifier.updateSettings(
+                  settings.copyWith(readReceiptsEnabled: value),
+                ),
+              ),
+              ListTile(
+                title: const Text('Last seen & online presence'),
+                subtitle: Text(
+                  switch (settings.lastSeenVisibility) {
+                    LastSeenVisibility.everyone => 'Everyone',
+                    LastSeenVisibility.contacts => 'Contacts only',
+                    LastSeenVisibility.nobody => 'Nobody',
+                  },
+                ),
+                trailing: DropdownButton<LastSeenVisibility>(
+                  value: settings.lastSeenVisibility,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(
+                      value: LastSeenVisibility.everyone,
+                      child: Text('Everyone'),
+                    ),
+                    DropdownMenuItem(
+                      value: LastSeenVisibility.contacts,
+                      child: Text('Contacts'),
+                    ),
+                    DropdownMenuItem(
+                      value: LastSeenVisibility.nobody,
+                      child: Text('Nobody'),
+                    ),
+                  ],
+                  onChanged: (vis) {
+                    if (vis != null) {
+                      notifier.updateSettings(
+                        settings.copyWith(lastSeenVisibility: vis),
+                      );
+                    }
+                  },
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.block_rounded),
+                title: const Text('Blocked users'),
+                subtitle: const Text('Manage accounts you have blocked'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push(AppRoutes.blockedUsers),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

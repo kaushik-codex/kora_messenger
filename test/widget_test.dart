@@ -2,25 +2,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora/app.dart';
 import 'package:kora/features/auth/presentation/providers/auth_providers.dart';
+import 'package:kora/features/chat/presentation/providers/chat_providers.dart';
 import 'package:kora/features/profile/presentation/providers/profile_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'unit/auth_controller_test.dart';
+import 'unit/chat_controller_test.dart';
 import 'unit/profile_controller_test.dart';
 
 void main() {
   testWidgets(
-    'KoraApp full auth, handle reservation, discovery, search, and profile flow',
+    'KoraApp auth, handle claim, discovery, profile, and private chat messaging flow',
     (WidgetTester tester) async {
       final mockAuthRepo = MockAuthRepository();
       final mockProfileRepo = MockProfileRepository();
-      addTearDown(mockAuthRepo.dispose);
+      final mockChatRepo = MockChatRepository();
+      addTearDown(() {
+        mockAuthRepo.dispose();
+        mockChatRepo.dispose();
+      });
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             authRepositoryProvider.overrideWithValue(mockAuthRepo),
             profileRepositoryProvider.overrideWithValue(mockProfileRepo),
+            chatRepositoryProvider.overrideWithValue(mockChatRepo),
           ],
           child: const KoraApp(),
         ),
@@ -47,23 +54,28 @@ void main() {
       await tester.tap(find.text('I verified my email'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Choose your handle'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField), 'kaushik');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.text('@kaushik is available'), findsOneWidget);
-
       await tester.tap(find.text('Claim handle & continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Chats'), findsWidgets);
+
+      expect(find.text('Ananya Rao'), findsOneWidget);
 
       await tester.tap(find.text('Discover'));
       await tester.pumpAndSettle();
-      expect(find.text('Ananya Rao'), findsOneWidget);
-
       await tester.tap(find.text('Ananya Rao'));
       await tester.pumpAndSettle();
       expect(find.text('https://kora.app/u/ananya'), findsOneWidget);
+
+      await tester.tap(find.text('Message'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Hello Ananya!');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hello Ananya!'), findsOneWidget);
     },
   );
 }

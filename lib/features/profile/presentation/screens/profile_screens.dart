@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_shell_scaffold.dart';
 import '../../../../core/widgets/kora_avatar.dart';
 import '../../../../core/widgets/kora_state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../chat/presentation/providers/chat_providers.dart';
 import '../../domain/entities/user_profile.dart';
 import '../providers/profile_providers.dart';
 
@@ -437,8 +438,23 @@ class UserProfileScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () =>
-                            context.push(AppRoutes.directChat('dm-${profile.id}')),
+                        onPressed: () async {
+                          try {
+                            final convId = await ref
+                                .read(chatRepositoryProvider)
+                                .getOrCreateDirectConversation(profile.id);
+                            ref.invalidate(conversationsProvider);
+                            if (context.mounted) {
+                              context.push(AppRoutes.directChat(convId));
+                            }
+                          } on Failure catch (f) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(f.message)),
+                              );
+                            }
+                          }
+                        },
                         icon: const Icon(Icons.chat_rounded),
                         label: const Text('Message'),
                       ),
