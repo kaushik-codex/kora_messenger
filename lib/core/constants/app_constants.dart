@@ -3,6 +3,7 @@ abstract final class AppConstants {
   static const String appName = 'Kora';
   static const String appTagline = 'Handles, chats, and meetings — unified.';
   static const String customUriScheme = 'kora';
+  static const String authCallbackUrl = 'kora://auth-callback';
 
   static const int minUsernameLength = 3;
   static const int maxUsernameLength = 24;
@@ -16,6 +17,9 @@ abstract final class AppRoutes {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String register = '/register';
+  static const String verifyEmail = '/verify-email';
+  static const String forgotPassword = '/forgot-password';
+  static const String updatePassword = '/update-password';
   static const String setupUsername = '/setup-username';
 
   static const String chats = '/chats';

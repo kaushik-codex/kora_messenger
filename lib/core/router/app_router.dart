@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/auth_screens.dart';
 import '../../features/chat/presentation/screens/chat_screens.dart';
 import '../../features/meetings/presentation/screens/meeting_screens.dart';
@@ -9,12 +10,11 @@ import '../../features/notifications/presentation/screens/notifications_screen.d
 import '../../features/profile/presentation/screens/profile_screens.dart';
 import '../../features/settings/presentation/screens/settings_screens.dart';
 import '../constants/app_constants.dart';
-import '../di/app_providers.dart';
 import '../widgets/app_shell_scaffold.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
-/// Exposes a GoRouter instance wired to Riverpod session gating.
+/// Exposes a GoRouter instance wired to Riverpod authentication state.
 final goRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier(ref);
   ref.onDispose(refreshNotifier.dispose);
@@ -24,32 +24,52 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final gate = ref.read(sessionGateProvider);
+      final authState = ref.read(authControllerProvider);
       final location = state.matchedLocation;
 
-      if (gate.status == SessionGateStatus.initializing) {
+      if (authState.status == AuthSessionStatus.initializing) {
         return location == AppRoutes.splash ? null : AppRoutes.splash;
       }
 
-      const authRoutes = {
+      if (authState.status == AuthSessionStatus.passwordRecovery) {
+        return location == AppRoutes.updatePassword
+            ? null
+            : AppRoutes.updatePassword;
+      }
+
+      if (authState.status == AuthSessionStatus.emailUnverified) {
+        return location == AppRoutes.verifyEmail ? null : AppRoutes.verifyEmail;
+      }
+
+      const publicAuthRoutes = {
         AppRoutes.onboarding,
         AppRoutes.login,
         AppRoutes.register,
+        AppRoutes.forgotPassword,
       };
 
-      if (gate.status == SessionGateStatus.unauthenticated) {
-        if (authRoutes.contains(location)) return null;
+      if (authState.status == AuthSessionStatus.unauthenticated) {
+        if (publicAuthRoutes.contains(location)) return null;
         return AppRoutes.onboarding;
       }
 
-      if (gate.status == SessionGateStatus.needsUsername) {
-        if (location == AppRoutes.setupUsername) return null;
-        return AppRoutes.setupUsername;
+      if (authState.status == AuthSessionStatus.needsUsername) {
+        return location == AppRoutes.setupUsername
+            ? null
+            : AppRoutes.setupUsername;
       }
 
-      if (location == AppRoutes.splash ||
-          authRoutes.contains(location) ||
-          location == AppRoutes.setupUsername) {
+      const authGateRoutes = {
+        AppRoutes.splash,
+        AppRoutes.onboarding,
+        AppRoutes.login,
+        AppRoutes.register,
+        AppRoutes.verifyEmail,
+        AppRoutes.forgotPassword,
+        AppRoutes.setupUsername,
+      };
+
+      if (authGateRoutes.contains(location)) {
         return AppRoutes.chats;
       }
 
@@ -71,6 +91,18 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.register,
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.verifyEmail,
+        builder: (context, state) => const VerifyEmailScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.forgotPassword,
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.updatePassword,
+        builder: (context, state) => const UpdatePasswordScreen(),
       ),
       GoRoute(
         path: AppRoutes.setupUsername,
@@ -205,13 +237,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
-    _sub = ref.listen<SessionGateState>(
-      sessionGateProvider,
-      (_, _) => notifyListeners(),
+    _sub = ref.listen<AuthControllerState>(
+      authControllerProvider,
+      (prev, next) {
+        if (prev?.status != next.status) {
+          notifyListeners();
+        }
+      },
     );
   }
 
-  late final ProviderSubscription<SessionGateState> _sub;
+  late final ProviderSubscription<AuthControllerState> _sub;
 
   @override
   void dispose() {

@@ -3,10 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_constants.dart';
-import '../../../../core/di/app_providers.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/kora_state_views.dart';
+import '../providers/auth_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -19,7 +19,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(sessionGateProvider.notifier).initialize());
+    Future.microtask(
+      () => ref.read(authControllerProvider.notifier).initialize(),
+    );
   }
 
   @override
@@ -131,6 +133,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -139,14 +142,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    // Phase 2 replaces this transition with Supabase Auth signInWithPassword.
-    ref.read(sessionGateProvider.notifier).setNeedsUsername();
+    await ref.read(authControllerProvider.notifier).signIn(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
   }
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Sign in')),
       body: SafeArea(
@@ -157,6 +163,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _AuthFeedbackBanner(authState: authState),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -170,22 +177,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _passwordController,
-                  obscureText: true,
+                  obscureText: _obscurePassword,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
                     labelText: 'Password',
-                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      tooltip:
+                          _obscurePassword ? 'Show password' : 'Hide password',
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                    ),
                   ),
                   validator: AppValidators.password,
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: authState.isBusy
+                        ? null
+                        : () {
+                            ref
+                                .read(authControllerProvider.notifier)
+                                .clearMessages();
+                            context.push(AppRoutes.forgotPassword);
+                          },
+                    child: const Text('Forgot password?'),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 KoraPrimaryButton(
-                  label: 'Continue',
+                  label: 'Sign in',
+                  isLoading: authState.isBusy,
                   onPressed: _submit,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextButton(
-                  onPressed: () => context.go(AppRoutes.register),
+                  onPressed: authState.isBusy
+                      ? null
+                      : () {
+                          ref
+                              .read(authControllerProvider.notifier)
+                              .clearMessages();
+                          context.go(AppRoutes.register);
+                        },
                   child: const Text('Need an account? Register'),
                 ),
               ],
@@ -206,24 +247,33 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _displayNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
+    _displayNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    // Phase 2 replaces this transition with Supabase Auth signUp + email verification.
-    ref.read(sessionGateProvider.notifier).setNeedsUsername();
+    await ref.read(authControllerProvider.notifier).signUp(
+          email: _emailController.text,
+          password: _passwordController.text,
+          displayName: _displayNameController.text,
+        );
   }
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
@@ -234,6 +284,24 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                _AuthFeedbackBanner(authState: authState),
+                TextFormField(
+                  controller: _displayNameController,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Display name',
+                    hintText: 'Kaushik Kalyan',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                  validator: (value) {
+                    if ((value?.trim().length ?? 0) < 2) {
+                      return 'Enter at least 2 characters for your display name.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -247,24 +315,289 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _passwordController,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
+                  obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
                     labelText: 'Password',
                     helperText: 'At least 8 characters with letters and numbers',
-                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      tooltip:
+                          _obscurePassword ? 'Show password' : 'Hide password',
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                    ),
                   ),
                   validator: AppValidators.password,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _confirmPasswordController,
+                  obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm password',
+                    prefixIcon: Icon(Icons.lock_reset_rounded),
+                  ),
+                  validator: (value) {
+                    if (value != _passwordController.text) {
+                      return 'Passwords do not match.';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 KoraPrimaryButton(
                   label: 'Create account',
+                  isLoading: authState.isBusy,
                   onPressed: _submit,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextButton(
-                  onPressed: () => context.go(AppRoutes.login),
+                  onPressed: authState.isBusy
+                      ? null
+                      : () {
+                          ref
+                              .read(authControllerProvider.notifier)
+                              .clearMessages();
+                          context.go(AppRoutes.login);
+                        },
                   child: const Text('Already registered? Sign in'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class VerifyEmailScreen extends ConsumerWidget {
+  const VerifyEmailScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final authState = ref.watch(authControllerProvider);
+    final email = authState.pendingVerificationEmail ??
+        authState.user?.email ??
+        'your email';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Verify your email')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _AuthFeedbackBanner(authState: authState),
+              CircleAvatar(
+                radius: 34,
+                backgroundColor: theme.colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.mark_email_unread_outlined,
+                  size: 32,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Confirm $email',
+                style: theme.textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Open the verification link we sent to your inbox. It will return directly to Kora via ${AppConstants.authCallbackUrl}.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const Spacer(),
+              KoraPrimaryButton(
+                label: 'I verified my email',
+                isLoading: authState.isBusy,
+                onPressed: () =>
+                    ref.read(authControllerProvider.notifier).refreshSession(),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              OutlinedButton(
+                onPressed: authState.isBusy
+                    ? null
+                    : () => ref
+                        .read(authControllerProvider.notifier)
+                        .resendVerificationEmail(),
+                child: const Text('Resend verification email'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: authState.isBusy
+                    ? null
+                    : () => ref.read(authControllerProvider.notifier).signOut(),
+                child: const Text('Use a different email'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ForgotPasswordScreen extends ConsumerStatefulWidget {
+  const ForgotPasswordScreen({super.key});
+
+  @override
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    await ref
+        .read(authControllerProvider.notifier)
+        .sendPasswordResetEmail(email: _emailController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Reset password')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _AuthFeedbackBanner(authState: authState),
+                Text(
+                  'Enter the email linked to your account. We will send a recovery link that opens directly in Kora.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                  validator: AppValidators.email,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                KoraPrimaryButton(
+                  label: 'Send reset link',
+                  isLoading: authState.isBusy,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class UpdatePasswordScreen extends ConsumerStatefulWidget {
+  const UpdatePasswordScreen({super.key});
+
+  @override
+  ConsumerState<UpdatePasswordScreen> createState() =>
+      _UpdatePasswordScreenState();
+}
+
+class _UpdatePasswordScreenState extends ConsumerState<UpdatePasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    await ref
+        .read(authControllerProvider.notifier)
+        .updatePassword(newPassword: _passwordController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authControllerProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Set new password')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _AuthFeedbackBanner(authState: authState),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'New password',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                  ),
+                  validator: AppValidators.password,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _confirmController,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm new password',
+                    prefixIcon: Icon(Icons.lock_reset_rounded),
+                  ),
+                  validator: (value) {
+                    if (value != _passwordController.text) {
+                      return 'Passwords do not match.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                KoraPrimaryButton(
+                  label: 'Update password',
+                  isLoading: authState.isBusy,
+                  onPressed: _submit,
                 ),
               ],
             ),
@@ -296,15 +629,26 @@ class _UsernameSetupScreenState extends ConsumerState<UsernameSetupScreen> {
   void _reserve() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final cleanHandle = AppValidators.normalizeHandle(_handleController.text);
-    // Phase 3 backs this with PostgreSQL atomic handle reservation.
-    ref.read(sessionGateProvider.notifier).setAuthenticated(cleanHandle);
+    // Phase 3 replaces this with atomic PostgreSQL handle reservation RPC.
+    ref
+        .read(authControllerProvider.notifier)
+        .setLocalUsernamePreview(cleanHandle);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose your handle')),
+      appBar: AppBar(
+        title: const Text('Choose your handle'),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                ref.read(authControllerProvider.notifier).signOut(),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -336,6 +680,58 @@ class _UsernameSetupScreenState extends ConsumerState<UsernameSetupScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AuthFeedbackBanner extends StatelessWidget {
+  const _AuthFeedbackBanner({required this.authState});
+
+  final AuthControllerState authState;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = authState.errorMessage;
+    final info = authState.infoMessage;
+    if (error == null && info == null) {
+      return const SizedBox.shrink();
+    }
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final isError = error != null;
+    final bgColor = isError
+        ? colorScheme.errorContainer
+        : colorScheme.secondaryContainer;
+    final fgColor = isError
+        ? colorScheme.onErrorContainer
+        : colorScheme.onSecondaryContainer;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Material(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            children: [
+              Icon(
+                isError
+                    ? Icons.error_outline_rounded
+                    : Icons.check_circle_outline_rounded,
+                color: fgColor,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: Text(
+                  error ?? info!,
+                  style: TextStyle(color: fgColor),
+                ),
+              ),
+            ],
           ),
         ),
       ),

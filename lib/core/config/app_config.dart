@@ -18,17 +18,30 @@ class AppConfig {
       'APP_LINK_HOST',
       defaultValue: 'kora.app',
     );
-    const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-    const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+    const rawSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
+    const publishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+    const anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
     const zegoAppIdRaw = String.fromEnvironment('ZEGO_APP_ID');
 
     return AppConfig(
       environment: environment,
       appLinkHost: appLinkHost,
-      supabaseUrl: supabaseUrl,
-      supabaseAnonKey: supabaseAnonKey,
+      supabaseUrl: normalizeSupabaseUrl(rawSupabaseUrl),
+      supabaseAnonKey: publishableKey.isNotEmpty ? publishableKey : anonKey,
       zegoAppId: int.tryParse(zegoAppIdRaw),
     );
+  }
+
+  /// Strips trailing slashes or `/rest/v1` suffix if pasted from API settings.
+  static String normalizeSupabaseUrl(String raw) {
+    var trimmed = raw.trim();
+    while (trimmed.endsWith('/')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1);
+    }
+    if (trimmed.endsWith('/rest/v1')) {
+      trimmed = trimmed.substring(0, trimmed.length - '/rest/v1'.length);
+    }
+    return trimmed;
   }
 
   final String environment;

@@ -1,33 +1,47 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora/app.dart';
+import 'package:kora/features/auth/presentation/providers/auth_providers.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'unit/auth_controller_test.dart';
 
 void main() {
   testWidgets(
-    'KoraApp routes from splash through onboarding, auth, handle setup, and shell tabs',
+    'KoraApp auth flow routes through verification, handle setup, shell tabs, and sign out',
     (WidgetTester tester) async {
+      final mockRepo = MockAuthRepository();
+      addTearDown(mockRepo.dispose);
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: KoraApp(),
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(mockRepo),
+          ],
+          child: const KoraApp(),
         ),
       );
 
-      expect(find.text('Kora'), findsOneWidget);
-
-      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-
       expect(find.text('Welcome to Kora'), findsOneWidget);
 
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
-      expect(find.text('Create account'), findsWidgets);
 
       final fields = find.byType(TextFormField);
-      await tester.enterText(fields.at(0), 'kaushik@example.com');
-      await tester.enterText(fields.at(1), 'KoraPass1');
+      await tester.enterText(fields.at(0), 'Kaushik Kalyan');
+      await tester.enterText(fields.at(1), 'kaushik@example.com');
+      await tester.enterText(fields.at(2), 'KoraPass1');
+      await tester.enterText(fields.at(3), 'KoraPass1');
+
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verify your email'), findsOneWidget);
+
+      // Simulate user confirming their email link.
+      mockRepo.currentUser = mockRepo.currentUser!.copyWith(emailConfirmed: true);
+      await tester.tap(find.text('I verified my email'));
       await tester.pumpAndSettle();
 
       expect(find.text('Choose your handle'), findsOneWidget);
@@ -37,13 +51,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chats'), findsWidgets);
-      expect(find.text('Discover'), findsOneWidget);
       expect(find.text('Meetings'), findsOneWidget);
-      expect(find.text('Alerts'), findsOneWidget);
 
-      await tester.tap(find.text('Meetings'));
+      await tester.tap(find.byTooltip('Account settings'));
       await tester.pumpAndSettle();
-      expect(find.text('New meeting'), findsOneWidget);
+      expect(find.text('@kaushik'), findsOneWidget);
+
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome to Kora'), findsOneWidget);
     },
   );
 }

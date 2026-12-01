@@ -3,18 +3,19 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_constants.dart';
-import '../../../../core/di/app_providers.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_shell_scaffold.dart';
 import '../../../../core/widgets/kora_avatar.dart';
 import '../../../../core/widgets/kora_state_views.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 
 class DiscoverScreen extends ConsumerWidget {
   const DiscoverScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activeHandle = ref.watch(sessionGateProvider).activeHandle ?? 'me';
+    final activeHandle =
+        ref.watch(authControllerProvider).user?.username ?? 'me';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Discover'),

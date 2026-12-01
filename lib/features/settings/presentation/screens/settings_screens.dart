@@ -5,14 +5,149 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_providers.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 
 class AccountSettingsScreen extends ConsumerWidget {
   const AccountSettingsScreen({super.key});
 
+  Future<void> _showChangePasswordDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final formKey = GlobalKey<FormState>();
+    final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Change password'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'New password'),
+                validator: AppValidators.password,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: confirmController,
+                obscureText: true,
+                decoration:
+                    const InputDecoration(labelText: 'Confirm new password'),
+                validator: (value) => value == passwordController.text
+                    ? null
+                    : 'Passwords do not match.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final ok = await ref
+          .read(authControllerProvider.notifier)
+          .updatePassword(newPassword: passwordController.text);
+      if (context.mounted) {
+        final msg = ok
+            ? 'Password updated.'
+            : (ref.read(authControllerProvider).errorMessage ??
+                'Failed to update password.');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+    }
+
+    passwordController.dispose();
+    confirmController.dispose();
+  }
+
+  Future<void> _confirmDeleteAccount(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final confirmController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete account permanently?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This removes your profile, handle, and session permanently. Type DELETE to confirm.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: confirmController,
+              decoration: const InputDecoration(hintText: 'DELETE'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () {
+              if (confirmController.text.trim() == 'DELETE') {
+                Navigator.of(dialogContext).pop(true);
+              }
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    confirmController.dispose();
+
+    if (confirmed == true) {
+      final deleted =
+          await ref.read(authControllerProvider.notifier).deleteAccount();
+      if (!deleted && context.mounted) {
+        final error = ref.read(authControllerProvider).errorMessage ??
+            'Account deletion failed.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error)),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final gate = ref.watch(sessionGateProvider);
+    final authState = ref.watch(authControllerProvider);
+    final user = authState.user;
     final themeMode = ref.watch(themeModeProvider);
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Account settings')),
@@ -21,8 +156,21 @@ class AccountSettingsScreen extends ConsumerWidget {
         children: [
           ListTile(
             leading: const Icon(Icons.alternate_email_rounded),
-            title: Text('@${gate.activeHandle ?? 'unset'}'),
-            subtitle: const Text('Public social handle'),
+            title: Text('@${user?.username ?? 'unset'}'),
+            subtitle: Text(
+              user?.displayName.isNotEmpty == true
+                  ? user!.displayName
+                  : 'Public social handle',
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.mail_outline_rounded),
+            title: Text(user?.email ?? 'Private email'),
+            subtitle: Text(
+              user?.emailConfirmed == true
+                  ? 'Private · Email verified (never shown publicly)'
+                  : 'Private · Verification pending',
+            ),
           ),
           const Divider(),
           ListTile(
@@ -30,6 +178,14 @@ class AccountSettingsScreen extends ConsumerWidget {
             title: const Text('Privacy settings'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => context.push(AppRoutes.privacySettings),
+          ),
+          ListTile(
+            leading: const Icon(Icons.password_rounded),
+            title: const Text('Change password'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: authState.isBusy
+                ? null
+                : () => _showChangePasswordDialog(context, ref),
           ),
           ListTile(
             leading: const Icon(Icons.palette_outlined),
@@ -60,16 +216,25 @@ class AccountSettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           ListTile(
-            leading: Icon(
-              Icons.logout_rounded,
-              color: Theme.of(context).colorScheme.error,
-            ),
+            leading: Icon(Icons.logout_rounded, color: colorScheme.error),
             title: Text(
               'Sign out',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: TextStyle(color: colorScheme.error),
             ),
-            onTap: () =>
-                ref.read(sessionGateProvider.notifier).setUnauthenticated(),
+            onTap: authState.isBusy
+                ? null
+                : () => ref.read(authControllerProvider.notifier).signOut(),
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_forever_rounded, color: colorScheme.error),
+            title: Text(
+              'Delete account',
+              style: TextStyle(color: colorScheme.error),
+            ),
+            subtitle: const Text('Permanently delete your Kora account'),
+            onTap: authState.isBusy
+                ? null
+                : () => _confirmDeleteAccount(context, ref),
           ),
         ],
       ),
