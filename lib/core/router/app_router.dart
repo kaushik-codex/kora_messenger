@@ -139,6 +139,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                       conversationId:
                           state.pathParameters['conversationId'] ?? '',
                     ),
+                    routes: [
+                      GoRoute(
+                        path: 'info',
+                        parentNavigatorKey: _rootNavigatorKey,
+                        builder: (context, state) => GroupInfoScreen(
+                          conversationId:
+                              state.pathParameters['conversationId'] ?? '',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

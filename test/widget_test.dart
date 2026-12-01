@@ -76,6 +76,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Hello Ananya!'), findsOneWidget);
+
+      // Navigate back to Chats and create a group conversation.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chats'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('New group'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Kora Core');
+      await tester.tap(find.widgetWithText(FilledButton, 'Create group'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kora Core'), findsOneWidget);
+      await tester.tap(find.byTooltip('Group info'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave group'), findsOneWidget);
     },
   );
 }

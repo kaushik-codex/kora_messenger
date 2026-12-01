@@ -445,10 +445,69 @@ final chatRoomProvider =
   ChatRoomNotifier.new,
 );
 
+final groupDetailsProvider =
+    FutureProvider.autoDispose.family<GroupDetails, String>(
+  (ref, conversationId) {
+    return ref.read(chatRepositoryProvider).getGroupDetails(conversationId);
+  },
+);
+
 class _MissingConfigChatRepository implements ChatRepository {
   static const _failure = ValidationFailure(
     'Supabase config missing. Run with --dart-define-from-file=env.json.',
   );
+
+  @override
+  Future<void> addGroupMembers({
+    required String conversationId,
+    required List<String> userIds,
+  }) =>
+      Future.error(_failure);
+
+  @override
+  Future<String> createGroup({
+    required String title,
+    List<String> memberIds = const [],
+  }) =>
+      Future.error(_failure);
+
+  @override
+  Future<GroupDetails> getGroupDetails(String conversationId) =>
+      Future.error(_failure);
+
+  @override
+  Future<void> leaveGroup(String conversationId) => Future.error(_failure);
+
+  @override
+  Future<void> removeGroupMember({
+    required String conversationId,
+    required String targetUserId,
+  }) =>
+      Future.error(_failure);
+
+  @override
+  Future<void> setGroupMemberRole({
+    required String conversationId,
+    required String targetUserId,
+    required GroupRole role,
+  }) =>
+      Future.error(_failure);
+
+  @override
+  Future<void> updateGroupProfile({
+    required String conversationId,
+    String? title,
+    String? avatarUrl,
+  }) =>
+      Future.error(_failure);
+
+  @override
+  Future<String> uploadGroupAvatar({
+    required String conversationId,
+    required List<int> bytes,
+    required String fileExtension,
+  }) =>
+      Future.error(_failure);
 
   @override
   Future<void> deleteMessage(String messageId) => Future.error(_failure);

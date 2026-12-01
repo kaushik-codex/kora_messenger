@@ -44,7 +44,163 @@ class MockChatRepository implements ChatRepository {
   PrivacySettings privacySettings = const PrivacySettings();
   bool markedRead = false;
 
+  GroupDetails groupDetails = const GroupDetails(
+    id: 'group-1',
+    title: 'Product Engineering',
+    createdBy: 'user-1',
+    myRole: GroupRole.owner,
+    members: [
+      GroupMember(
+        userId: 'user-1',
+        username: 'kaushik',
+        displayName: 'Kaushik Kalyan',
+        role: GroupRole.owner,
+      ),
+      GroupMember(
+        userId: 'user-2',
+        username: 'ananya',
+        displayName: 'Ananya Rao',
+        role: GroupRole.member,
+      ),
+    ],
+  );
+
   void emitRoomEvent(ChatRealtimeEvent event) => _roomEvents.add(event);
+
+  @override
+  Future<String> createGroup({
+    required String title,
+    List<String> memberIds = const [],
+  }) async {
+    final members = <GroupMember>[
+      const GroupMember(
+        userId: 'user-1',
+        username: 'kaushik',
+        displayName: 'Kaushik Kalyan',
+        role: GroupRole.owner,
+      ),
+      for (final id in memberIds)
+        GroupMember(userId: id, displayName: 'Member $id', role: GroupRole.member),
+    ];
+    groupDetails = GroupDetails(
+      id: 'group-1',
+      title: title,
+      createdBy: 'user-1',
+      myRole: GroupRole.owner,
+      members: members,
+    );
+    conversations.insert(
+      0,
+      ConversationSummary(
+        id: 'group-1',
+        type: ConversationType.group,
+        title: title,
+        lastMessagePreview: 'Group "$title" created',
+        lastMessageAt: DateTime.now().toUtc(),
+      ),
+    );
+    return 'group-1';
+  }
+
+  @override
+  Future<GroupDetails> getGroupDetails(String conversationId) async =>
+      groupDetails;
+
+  @override
+  Future<void> updateGroupProfile({
+    required String conversationId,
+    String? title,
+    String? avatarUrl,
+  }) async {
+    groupDetails = GroupDetails(
+      id: groupDetails.id,
+      title: title ?? groupDetails.title,
+      avatarUrl: avatarUrl ?? groupDetails.avatarUrl,
+      createdBy: groupDetails.createdBy,
+      myRole: groupDetails.myRole,
+      members: groupDetails.members,
+    );
+  }
+
+  @override
+  Future<String> uploadGroupAvatar({
+    required String conversationId,
+    required List<int> bytes,
+    required String fileExtension,
+  }) async =>
+      'https://example.com/group.jpg';
+
+  @override
+  Future<void> addGroupMembers({
+    required String conversationId,
+    required List<String> userIds,
+  }) async {
+    groupDetails = GroupDetails(
+      id: groupDetails.id,
+      title: groupDetails.title,
+      avatarUrl: groupDetails.avatarUrl,
+      createdBy: groupDetails.createdBy,
+      myRole: groupDetails.myRole,
+      members: [
+        ...groupDetails.members,
+        for (final id in userIds)
+          GroupMember(
+            userId: id,
+            displayName: 'Added $id',
+            role: GroupRole.member,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> removeGroupMember({
+    required String conversationId,
+    required String targetUserId,
+  }) async {
+    groupDetails = GroupDetails(
+      id: groupDetails.id,
+      title: groupDetails.title,
+      avatarUrl: groupDetails.avatarUrl,
+      createdBy: groupDetails.createdBy,
+      myRole: groupDetails.myRole,
+      members: groupDetails.members
+          .where((m) => m.userId != targetUserId)
+          .toList(),
+    );
+  }
+
+  @override
+  Future<void> setGroupMemberRole({
+    required String conversationId,
+    required String targetUserId,
+    required GroupRole role,
+  }) async {
+    groupDetails = GroupDetails(
+      id: groupDetails.id,
+      title: groupDetails.title,
+      avatarUrl: groupDetails.avatarUrl,
+      createdBy: groupDetails.createdBy,
+      myRole: groupDetails.myRole,
+      members: groupDetails.members
+          .map(
+            (m) => m.userId == targetUserId
+                ? GroupMember(
+                    userId: m.userId,
+                    username: m.username,
+                    displayName: m.displayName,
+                    role: role,
+                  )
+                : m,
+          )
+          .toList(),
+    );
+  }
+
+  @override
+  Future<void> leaveGroup(String conversationId) async {
+    conversations.removeWhere((c) => c.id == conversationId);
+  }
 
   @override
   Future<List<ConversationSummary>> getConversations() async =>
@@ -245,6 +401,44 @@ void main() {
       final saved = container.read(privacySettingsProvider).asData?.value;
       expect(saved?.lastSeenVisibility, LastSeenVisibility.nobody);
       expect(saved?.readReceiptsEnabled, isFalse);
+    });
+
+    test('creates groups and manages member roles and leaving', () async {
+      await authRepo.signIn(email: 'k@example.com', password: 'Password1');
+      await container.read(authControllerProvider.notifier).refreshSession();
+
+      final groupId = await chatRepo.createGroup(
+        title: 'Kora Core',
+        memberIds: const ['user-2'],
+      );
+      expect(groupId, 'group-1');
+
+      await chatRepo.setGroupMemberRole(
+        conversationId: groupId,
+        targetUserId: 'user-2',
+        role: GroupRole.admin,
+      );
+      final details = await container.read(groupDetailsProvider(groupId).future);
+      expect(details.isOwner, isTrue);
+      expect(
+        details.members.firstWhere((m) => m.userId == 'user-2').role,
+        GroupRole.admin,
+      );
+
+      await chatRepo.removeGroupMember(
+        conversationId: groupId,
+        targetUserId: 'user-2',
+      );
+      expect(
+        (await chatRepo.getGroupDetails(groupId)).members.length,
+        1,
+      );
+
+      await chatRepo.leaveGroup(groupId);
+      expect(
+        chatRepo.conversations.any((c) => c.id == groupId),
+        isFalse,
+      );
     });
   });
 }

@@ -32,6 +32,7 @@ abstract final class AppRoutes {
   static const String newGroup = '/chats/new-group';
   static const String directChatPattern = '/chats/dm/:conversationId';
   static const String groupChatPattern = '/chats/group/:conversationId';
+  static const String groupInfoPattern = '/chats/group/:conversationId/info';
 
   static const String createMeeting = '/meetings/create';
   static const String meetingPreviewPattern = '/meeting/:roomId';
@@ -50,6 +51,8 @@ abstract final class AppRoutes {
       '/chats/dm/$conversationId';
   static String groupChat(String conversationId) =>
       '/chats/group/$conversationId';
+  static String groupInfo(String conversationId) =>
+      '/chats/group/$conversationId/info';
   static String meetingPreview(String roomId) => '/meeting/$roomId';
   static String meetingPrejoin(String roomId) => '/meeting/$roomId/prejoin';
   static String meetingRoom(String roomId) => '/meeting/$roomId/room';

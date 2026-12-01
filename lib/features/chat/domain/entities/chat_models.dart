@@ -1,5 +1,7 @@
 enum ConversationType { direct, group }
 
+enum GroupRole { owner, admin, member }
+
 enum MessageType { text, image, file, meetingInvite, system }
 
 enum LastSeenVisibility { everyone, contacts, nobody }
@@ -323,4 +325,83 @@ MessageType _parseMessageType(String raw) {
     'system' => MessageType.system,
     _ => MessageType.text,
   };
+}
+
+GroupRole parseGroupRole(String raw) {
+  return switch (raw) {
+    'owner' => GroupRole.owner,
+    'admin' => GroupRole.admin,
+    _ => GroupRole.member,
+  };
+}
+
+class GroupMember {
+  const GroupMember({
+    required this.userId,
+    required this.role,
+    this.username,
+    this.displayName = '',
+    this.avatarUrl,
+    this.joinedAt,
+  });
+
+  final String userId;
+  final String? username;
+  final String displayName;
+  final String? avatarUrl;
+  final GroupRole role;
+  final DateTime? joinedAt;
+
+  String get effectiveName {
+    if (displayName.trim().isNotEmpty) return displayName.trim();
+    if (username != null && username!.isNotEmpty) return '@$username';
+    return 'Member';
+  }
+
+  factory GroupMember.fromJson(Map<String, dynamic> json) {
+    return GroupMember(
+      userId: json['user_id'] as String,
+      username: json['username'] as String?,
+      displayName: (json['display_name'] as String?) ?? '',
+      avatarUrl: json['avatar_url'] as String?,
+      role: parseGroupRole((json['role'] as String?) ?? 'member'),
+      joinedAt: _parseDate(json['joined_at']),
+    );
+  }
+}
+
+class GroupDetails {
+  const GroupDetails({
+    required this.id,
+    required this.title,
+    required this.createdBy,
+    required this.myRole,
+    this.avatarUrl,
+    this.members = const [],
+  });
+
+  final String id;
+  final String title;
+  final String? avatarUrl;
+  final String createdBy;
+  final GroupRole myRole;
+  final List<GroupMember> members;
+
+  bool get isOwner => myRole == GroupRole.owner;
+  bool get isAdmin => myRole == GroupRole.owner || myRole == GroupRole.admin;
+
+  factory GroupDetails.fromJson(Map<String, dynamic> json) {
+    final rawMembers = json['members'] as List<dynamic>? ?? const [];
+    return GroupDetails(
+      id: json['id'] as String,
+      title: (json['title'] as String?) ?? 'Group',
+      avatarUrl: json['avatar_url'] as String?,
+      createdBy: json['created_by'] as String,
+      myRole: parseGroupRole((json['my_role'] as String?) ?? 'member'),
+      members: rawMembers
+          .whereType<Map<String, dynamic>>()
+          .map(GroupMember.fromJson)
+          .toList(),
+    );
+  }
 }

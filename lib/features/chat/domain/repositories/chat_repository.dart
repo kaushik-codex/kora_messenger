@@ -8,6 +8,43 @@ abstract interface class ChatRepository {
 
   Future<String> getOrCreateDirectConversation(String peerUserId);
 
+  Future<String> createGroup({
+    required String title,
+    List<String> memberIds = const [],
+  });
+
+  Future<GroupDetails> getGroupDetails(String conversationId);
+
+  Future<void> updateGroupProfile({
+    required String conversationId,
+    String? title,
+    String? avatarUrl,
+  });
+
+  Future<String> uploadGroupAvatar({
+    required String conversationId,
+    required List<int> bytes,
+    required String fileExtension,
+  });
+
+  Future<void> addGroupMembers({
+    required String conversationId,
+    required List<String> userIds,
+  });
+
+  Future<void> removeGroupMember({
+    required String conversationId,
+    required String targetUserId,
+  });
+
+  Future<void> setGroupMemberRole({
+    required String conversationId,
+    required String targetUserId,
+    required GroupRole role,
+  });
+
+  Future<void> leaveGroup(String conversationId);
+
   Future<List<ChatMessage>> getMessages({
     required String conversationId,
     DateTime? before,

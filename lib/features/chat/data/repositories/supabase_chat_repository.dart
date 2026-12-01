@@ -108,6 +108,175 @@ class SupabaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<String> createGroup({
+    required String title,
+    List<String> memberIds = const [],
+  }) {
+    return _runGuard(
+      () => _client.rpc<String>(
+        'create_group_conversation',
+        params: {
+          'p_title': title.trim(),
+          'p_member_ids': memberIds,
+        },
+      ),
+      fallbackMessage: 'Could not create group.',
+    );
+  }
+
+  @override
+  Future<GroupDetails> getGroupDetails(String conversationId) async {
+    final json = await _runGuard(
+      () => _client.rpc<Map<String, dynamic>>(
+        'get_group_details',
+        params: {'p_conversation_id': conversationId},
+      ),
+      fallbackMessage: 'Failed to load group details.',
+    );
+    return GroupDetails.fromJson(json);
+  }
+
+  @override
+  Future<void> updateGroupProfile({
+    required String conversationId,
+    String? title,
+    String? avatarUrl,
+  }) {
+    return _runGuard(
+      () => _client.rpc<void>(
+        'update_group_profile',
+        params: {
+          'p_conversation_id': conversationId,
+          'p_title': ?title?.trim(),
+          'p_avatar_url': ?avatarUrl,
+        },
+      ),
+      fallbackMessage: 'Failed to update group profile.',
+    );
+  }
+
+  @override
+  Future<String> uploadGroupAvatar({
+    required String conversationId,
+    required List<int> bytes,
+    required String fileExtension,
+  }) async {
+    final ext = fileExtension.toLowerCase().replaceAll('.', '');
+    if (!{'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) {
+      throw const ValidationFailure('Use a JPG, PNG, or WebP image.');
+    }
+    final objectPath =
+        'groups/$conversationId/avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final contentType = switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+
+    try {
+      await _client.storage.from('avatars').uploadBinary(
+            objectPath,
+            Uint8List.fromList(bytes),
+            fileOptions: sb.FileOptions(contentType: contentType, upsert: true),
+          );
+      final publicUrl = _client.storage.from('avatars').getPublicUrl(objectPath);
+      await updateGroupProfile(
+        conversationId: conversationId,
+        avatarUrl: publicUrl,
+      );
+      return publicUrl;
+    } on Failure {
+      rethrow;
+    } on sb.StorageException catch (e) {
+      throw ValidationFailure(e.message);
+    } on SocketException {
+      throw const NetworkFailure();
+    } catch (_) {
+      throw const UnexpectedFailure('Failed to upload group image.');
+    }
+  }
+
+  @override
+  Future<void> addGroupMembers({
+    required String conversationId,
+    required List<String> userIds,
+  }) {
+    return _runGuard(
+      () => _client.rpc<void>(
+        'add_group_members',
+        params: {
+          'p_conversation_id': conversationId,
+          'p_user_ids': userIds,
+        },
+      ),
+      fallbackMessage: 'Failed to add members.',
+    );
+  }
+
+  @override
+  Future<void> removeGroupMember({
+    required String conversationId,
+    required String targetUserId,
+  }) {
+    return _runGuard(
+      () => _client.rpc<void>(
+        'remove_group_member',
+        params: {
+          'p_conversation_id': conversationId,
+          'p_target_user_id': targetUserId,
+        },
+      ),
+      fallbackMessage: 'Failed to remove member.',
+    );
+  }
+
+  @override
+  Future<void> setGroupMemberRole({
+    required String conversationId,
+    required String targetUserId,
+    required GroupRole role,
+  }) {
+    return _runGuard(
+      () => _client.rpc<void>(
+        'set_group_member_role',
+        params: {
+          'p_conversation_id': conversationId,
+          'p_target_user_id': targetUserId,
+          'p_role': role == GroupRole.admin ? 'admin' : 'member',
+        },
+      ),
+      fallbackMessage: 'Failed to update member role.',
+    );
+  }
+
+  @override
+  Future<void> leaveGroup(String conversationId) {
+    return _runGuard(
+      () => _client.rpc<void>(
+        'leave_group',
+        params: {'p_conversation_id': conversationId},
+      ),
+      fallbackMessage: 'Failed to leave group.',
+    );
+  }
+
+  Future<T> _runGuard<T>(
+    Future<T> Function() action, {
+    required String fallbackMessage,
+  }) async {
+    try {
+      return await action();
+    } on sb.PostgrestException catch (e) {
+      throw ValidationFailure(e.message, code: e.code);
+    } on SocketException {
+      throw const NetworkFailure();
+    } catch (e) {
+      if (e is Failure) rethrow;
+      throw UnexpectedFailure(fallbackMessage);
+    }
+  }
+
+  @override
   Future<List<ChatMessage>> getMessages({
     required String conversationId,
     DateTime? before,
