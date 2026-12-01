@@ -6,7 +6,10 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_providers.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/kora_avatar.dart';
+import '../../../../core/widgets/kora_state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../profile/presentation/providers/profile_providers.dart';
 
 class AccountSettingsScreen extends ConsumerWidget {
   const AccountSettingsScreen({super.key});
@@ -174,6 +177,12 @@ class AccountSettingsScreen extends ConsumerWidget {
           ),
           const Divider(),
           ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit profile & @handle'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.editProfile),
+          ),
+          ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: const Text('Privacy settings'),
             trailing: const Icon(Icons.chevron_right_rounded),
@@ -273,7 +282,69 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
             value: _showLastSeen,
             onChanged: (value) => setState(() => _showLastSeen = value),
           ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.block_rounded),
+            title: const Text('Blocked users'),
+            subtitle: const Text('Manage accounts you have blocked'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.blockedUsers),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class BlockedUsersScreen extends ConsumerWidget {
+  const BlockedUsersScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final blockedAsync = ref.watch(blockedUsersProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Blocked users')),
+      body: blockedAsync.when(
+        loading: () => const KoraSkeletonList(itemCount: 4),
+        error: (error, _) => KoraErrorState(
+          message: error.toString(),
+          onRetry: () => ref.invalidate(blockedUsersProvider),
+        ),
+        data: (entries) {
+          if (entries.isEmpty) {
+            return const KoraEmptyState(
+              icon: Icons.verified_user_outlined,
+              title: 'No blocked users',
+              subtitle: 'Accounts you block will appear here.',
+            );
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              return Card(
+                margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: ListTile(
+                  leading: KoraAvatar(
+                    displayName: entry.label,
+                    avatarUrl: entry.avatarUrl,
+                  ),
+                  title: Text(entry.label),
+                  subtitle: entry.displayName.isNotEmpty
+                      ? Text(entry.displayName)
+                      : null,
+                  trailing: TextButton(
+                    onPressed: () => ref
+                        .read(blockedUsersProvider.notifier)
+                        .unblock(entry.userId),
+                    child: const Text('Unblock'),
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }

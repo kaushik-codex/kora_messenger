@@ -264,8 +264,8 @@ class AuthController extends Notifier<AuthControllerState> {
     }
   }
 
-  /// Temporary Phase 2 bridge until Phase 3 wires PostgreSQL handle reservation.
-  void setLocalUsernamePreview(String handle) {
+  /// Updates active session state once a handle is atomically reserved.
+  void applyReservedUsername(String handle) {
     final current = state.user;
     if (current == null) return;
     state = AuthControllerState(

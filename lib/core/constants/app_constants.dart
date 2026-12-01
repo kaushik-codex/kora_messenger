@@ -41,7 +41,9 @@ abstract final class AppRoutes {
       '/meeting/:roomId/participants';
 
   static const String settings = '/settings';
+  static const String editProfile = '/settings/edit-profile';
   static const String privacySettings = '/settings/privacy';
+  static const String blockedUsers = '/settings/privacy/blocked';
 
   static String profile(String handle) => '/u/$handle';
   static String directChat(String conversationId) =>

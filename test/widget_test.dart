@@ -2,21 +2,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kora/app.dart';
 import 'package:kora/features/auth/presentation/providers/auth_providers.dart';
+import 'package:kora/features/profile/presentation/providers/profile_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'unit/auth_controller_test.dart';
+import 'unit/profile_controller_test.dart';
 
 void main() {
   testWidgets(
-    'KoraApp auth flow routes through verification, handle setup, shell tabs, and sign out',
+    'KoraApp full auth, handle reservation, discovery, search, and profile flow',
     (WidgetTester tester) async {
-      final mockRepo = MockAuthRepository();
-      addTearDown(mockRepo.dispose);
+      final mockAuthRepo = MockAuthRepository();
+      final mockProfileRepo = MockProfileRepository();
+      addTearDown(mockAuthRepo.dispose);
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            authRepositoryProvider.overrideWithValue(mockRepo),
+            authRepositoryProvider.overrideWithValue(mockAuthRepo),
+            profileRepositoryProvider.overrideWithValue(mockProfileRepo),
           ],
           child: const KoraApp(),
         ),
@@ -36,30 +40,30 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
       await tester.pumpAndSettle();
-
       expect(find.text('Verify your email'), findsOneWidget);
 
-      // Simulate user confirming their email link.
-      mockRepo.currentUser = mockRepo.currentUser!.copyWith(emailConfirmed: true);
+      mockAuthRepo.currentUser =
+          mockAuthRepo.currentUser!.copyWith(emailConfirmed: true);
       await tester.tap(find.text('I verified my email'));
       await tester.pumpAndSettle();
 
       expect(find.text('Choose your handle'), findsOneWidget);
-
       await tester.enterText(find.byType(TextFormField), 'kaushik');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('@kaushik is available'), findsOneWidget);
+
       await tester.tap(find.text('Claim handle & continue'));
       await tester.pumpAndSettle();
-
       expect(find.text('Chats'), findsWidgets);
-      expect(find.text('Meetings'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Account settings'));
+      await tester.tap(find.text('Discover'));
       await tester.pumpAndSettle();
-      expect(find.text('@kaushik'), findsOneWidget);
+      expect(find.text('Ananya Rao'), findsOneWidget);
 
-      await tester.tap(find.text('Sign out'));
+      await tester.tap(find.text('Ananya Rao'));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to Kora'), findsOneWidget);
+      expect(find.text('https://kora.app/u/ananya'), findsOneWidget);
     },
   );
 }

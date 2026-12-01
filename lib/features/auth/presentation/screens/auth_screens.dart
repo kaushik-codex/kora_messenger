@@ -3,9 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/error/failures.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/kora_state_views.dart';
+import '../../../profile/presentation/providers/profile_providers.dart';
 import '../providers/auth_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -619,6 +621,8 @@ class UsernameSetupScreen extends ConsumerStatefulWidget {
 class _UsernameSetupScreenState extends ConsumerState<UsernameSetupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _handleController = TextEditingController();
+  bool _isSubmitting = false;
+  String? _submitError;
 
   @override
   void dispose() {
@@ -626,25 +630,41 @@ class _UsernameSetupScreenState extends ConsumerState<UsernameSetupScreen> {
     super.dispose();
   }
 
-  void _reserve() {
+  Future<void> _reserve() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final cleanHandle = AppValidators.normalizeHandle(_handleController.text);
-    // Phase 3 replaces this with atomic PostgreSQL handle reservation RPC.
-    ref
-        .read(authControllerProvider.notifier)
-        .setLocalUsernamePreview(cleanHandle);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+    try {
+      await ref.read(myProfileProvider.notifier).reserveUsername(cleanHandle);
+    } on Failure catch (f) {
+      if (mounted) {
+        setState(() => _submitError = f.message);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final checkState = ref.watch(usernameCheckControllerProvider);
+    final availability = checkState.availability;
+    final isAvailable = availability?.available ?? false;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Choose your handle'),
         actions: [
           TextButton(
-            onPressed: () =>
-                ref.read(authControllerProvider.notifier).signOut(),
+            onPressed: _isSubmitting
+                ? null
+                : () => ref.read(authControllerProvider.notifier).signOut(),
             child: const Text('Sign out'),
           ),
         ],
@@ -666,16 +686,69 @@ class _UsernameSetupScreenState extends ConsumerState<UsernameSetupScreen> {
                 const SizedBox(height: AppSpacing.md),
                 TextFormField(
                   controller: _handleController,
-                  decoration: const InputDecoration(
+                  autocorrect: false,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (value) {
+                    setState(() => _submitError = null);
+                    ref
+                        .read(usernameCheckControllerProvider.notifier)
+                        .onInputChanged(value);
+                  },
+                  onFieldSubmitted: (_) => _reserve(),
+                  decoration: InputDecoration(
                     labelText: 'Username',
                     prefixText: '@',
                     hintText: 'kaushik',
+                    suffixIcon: checkState.isChecking
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : availability == null
+                            ? null
+                            : Icon(
+                                isAvailable
+                                    ? Icons.check_circle_rounded
+                                    : Icons.cancel_rounded,
+                                color: isAvailable
+                                    ? const Color(0xFF16A34A)
+                                    : theme.colorScheme.error,
+                              ),
                   ),
                   validator: AppValidators.username,
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                if (checkState.errorMessage != null)
+                  Text(
+                    checkState.errorMessage!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  )
+                else if (availability != null)
+                  Text(
+                    isAvailable
+                        ? '@${availability.normalized} is available'
+                        : (availability.reason ?? 'Handle unavailable'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isAvailable
+                          ? const Color(0xFF16A34A)
+                          : theme.colorScheme.error,
+                    ),
+                  ),
+                if (_submitError != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _submitError!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 KoraPrimaryButton(
                   label: 'Claim handle & continue',
+                  isLoading: _isSubmitting,
                   onPressed: _reserve,
                 ),
               ],

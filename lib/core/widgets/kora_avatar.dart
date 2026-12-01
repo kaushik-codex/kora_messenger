@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
-/// User or group avatar with deterministic color fallback and optional online dot.
+/// User or group avatar with network image support, initials fallback, and online dot.
 class KoraAvatar extends StatelessWidget {
   const KoraAvatar({
     super.key,
     required this.displayName,
+    this.avatarUrl,
     this.radius = 22,
     this.isOnline = false,
   });
 
   final String displayName;
+  final String? avatarUrl;
   final double radius;
   final bool isOnline;
 
@@ -23,6 +25,8 @@ class KoraAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final hasImage = avatarUrl != null && avatarUrl!.trim().isNotEmpty;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -30,13 +34,17 @@ class KoraAvatar extends StatelessWidget {
           radius: radius,
           backgroundColor: colorScheme.primaryContainer,
           foregroundColor: colorScheme.onPrimaryContainer,
-          child: Text(
-            _initials,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              fontSize: radius * 0.72,
-            ),
-          ),
+          backgroundImage: hasImage ? NetworkImage(avatarUrl!) : null,
+          onBackgroundImageError: hasImage ? (_, _) {} : null,
+          child: hasImage
+              ? null
+              : Text(
+                  _initials,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: radius * 0.72,
+                  ),
+                ),
         ),
         if (isOnline)
           Positioned(

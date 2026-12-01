@@ -225,9 +225,21 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AccountSettingsScreen(),
         routes: [
           GoRoute(
+            path: 'edit-profile',
+            parentNavigatorKey: _rootNavigatorKey,
+            builder: (context, state) => const EditProfileScreen(),
+          ),
+          GoRoute(
             path: 'privacy',
             parentNavigatorKey: _rootNavigatorKey,
             builder: (context, state) => const PrivacySettingsScreen(),
+            routes: [
+              GoRoute(
+                path: 'blocked',
+                parentNavigatorKey: _rootNavigatorKey,
+                builder: (context, state) => const BlockedUsersScreen(),
+              ),
+            ],
           ),
         ],
       ),
