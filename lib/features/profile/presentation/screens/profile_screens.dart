@@ -15,6 +15,9 @@ import '../../../../core/widgets/kora_avatar.dart';
 import '../../../../core/widgets/kora_state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../chat/presentation/providers/chat_providers.dart';
+import '../../../meetings/domain/entities/meeting_models.dart';
+import '../../../meetings/presentation/providers/direct_call_provider.dart';
+import '../../../meetings/presentation/providers/meeting_providers.dart';
 import '../../domain/entities/user_profile.dart';
 import '../providers/profile_providers.dart';
 
@@ -462,8 +465,34 @@ class UserProfileScreen extends ConsumerWidget {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => context
-                            .push(AppRoutes.meetingPreview('call-${profile.id}')),
+                        onPressed: () async {
+                          try {
+                            final call = await ref
+                                .read(meetingRepositoryProvider)
+                                .startDirectCall(
+                                  calleeId: profile.id,
+                                  callType: CallType.video,
+                                );
+                            if (context.mounted) {
+                              context.push(
+                                AppRoutes.directCall(call.id),
+                                extra: DirectCallArgs(
+                                  callId: call.id,
+                                  roomId: call.roomId,
+                                  peerName: profile.effectiveName,
+                                  isVideo: true,
+                                  isCaller: true,
+                                ),
+                              );
+                            }
+                          } on Failure catch (f) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(f.message)),
+                              );
+                            }
+                          }
+                        },
                         icon: const Icon(Icons.videocam_outlined),
                         label: const Text('Call'),
                       ),

@@ -40,6 +40,7 @@ abstract final class AppRoutes {
   static const String meetingRoomPattern = '/meeting/:roomId/room';
   static const String meetingParticipantsPattern =
       '/meeting/:roomId/participants';
+  static const String directCallPattern = '/call/:callId';
 
   static const String settings = '/settings';
   static const String editProfile = '/settings/edit-profile';
@@ -58,4 +59,5 @@ abstract final class AppRoutes {
   static String meetingRoom(String roomId) => '/meeting/$roomId/room';
   static String meetingParticipants(String roomId) =>
       '/meeting/$roomId/participants';
+  static String directCall(String callId) => '/call/$callId';
 }

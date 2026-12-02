@@ -17,6 +17,17 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    if (project.name == "zego_express_engine") {
+        plugins.withId("com.android.library") {
+            extensions.configure(
+                com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java,
+            ) {
+                finalizeDsl { dsl ->
+                    dsl.compileSdk = 37
+                }
+            }
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {

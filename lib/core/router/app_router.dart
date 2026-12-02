@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/auth_screens.dart';
 import '../../features/chat/presentation/screens/chat_screens.dart';
+import '../../features/meetings/presentation/providers/direct_call_provider.dart';
 import '../../features/meetings/presentation/screens/meeting_screens.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/profile/presentation/screens/profile_screens.dart';
@@ -228,6 +229,24 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.directCallPattern,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final callId = state.pathParameters['callId'] ?? '';
+          final extra = state.extra;
+          final args = extra is DirectCallArgs
+              ? extra
+              : DirectCallArgs(
+                  callId: callId,
+                  roomId: callId,
+                  peerName: 'Call',
+                  isVideo: true,
+                  isCaller: false,
+                );
+          return DirectCallScreen(callId: callId, args: args);
+        },
       ),
       GoRoute(
         path: AppRoutes.settings,

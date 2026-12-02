@@ -13,6 +13,9 @@ import '../../../../core/widgets/app_shell_scaffold.dart';
 import '../../../../core/widgets/kora_avatar.dart';
 import '../../../../core/widgets/kora_state_views.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../meetings/domain/entities/meeting_models.dart';
+import '../../../meetings/presentation/providers/direct_call_provider.dart';
+import '../../../meetings/presentation/providers/meeting_providers.dart';
 import '../../../profile/domain/entities/user_profile.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../domain/entities/chat_models.dart';
@@ -182,13 +185,67 @@ class PrivateChatScreen extends ConsumerWidget {
       isGroup: false,
       actions: [
         IconButton(
+          tooltip: 'Start voice call',
+          icon: const Icon(Icons.call_outlined),
+          onPressed: conv?.peerId == null
+              ? null
+              : () => _startCall(
+                    context,
+                    ref,
+                    peerId: conv!.peerId!,
+                    peerName: conv.displayTitle,
+                    isVideo: false,
+                  ),
+        ),
+        IconButton(
           tooltip: 'Start video call',
           icon: const Icon(Icons.videocam_outlined),
-          onPressed: () =>
-              context.push(AppRoutes.meetingPreview(conversationId)),
+          onPressed: conv?.peerId == null
+              ? null
+              : () => _startCall(
+                    context,
+                    ref,
+                    peerId: conv!.peerId!,
+                    peerName: conv.displayTitle,
+                    isVideo: true,
+                  ),
         ),
       ],
     );
+  }
+
+  Future<void> _startCall(
+    BuildContext context,
+    WidgetRef ref, {
+    required String peerId,
+    required String peerName,
+    required bool isVideo,
+  }) async {
+    try {
+      final call = await ref.read(meetingRepositoryProvider).startDirectCall(
+            calleeId: peerId,
+            callType: isVideo ? CallType.video : CallType.audio,
+            conversationId: conversationId,
+          );
+      if (context.mounted) {
+        context.push(
+          AppRoutes.directCall(call.id),
+          extra: DirectCallArgs(
+            callId: call.id,
+            roomId: call.roomId,
+            peerName: peerName,
+            isVideo: isVideo,
+            isCaller: true,
+          ),
+        );
+      }
+    } on Failure catch (f) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(f.message)),
+        );
+      }
+    }
   }
 }
 

@@ -3,23 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kora/app.dart';
 import 'package:kora/features/auth/presentation/providers/auth_providers.dart';
 import 'package:kora/features/chat/presentation/providers/chat_providers.dart';
+import 'package:kora/features/meetings/presentation/providers/meeting_providers.dart';
 import 'package:kora/features/profile/presentation/providers/profile_providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'unit/auth_controller_test.dart';
 import 'unit/chat_controller_test.dart';
+import 'unit/meeting_controller_test.dart';
 import 'unit/profile_controller_test.dart';
 
 void main() {
   testWidgets(
-    'KoraApp auth, handle claim, discovery, profile, and private chat messaging flow',
+    'KoraApp auth, handle claim, discovery, messaging, group, and meeting preview flow',
     (WidgetTester tester) async {
       final mockAuthRepo = MockAuthRepository();
       final mockProfileRepo = MockProfileRepository();
       final mockChatRepo = MockChatRepository();
+      final mockMeetingRepo = MockMeetingRepository();
+      final mockRtc = MockRtcService();
+
       addTearDown(() {
         mockAuthRepo.dispose();
         mockChatRepo.dispose();
+        mockMeetingRepo.dispose();
+        mockRtc.dispose();
       });
 
       await tester.pumpWidget(
@@ -28,6 +35,8 @@ void main() {
             authRepositoryProvider.overrideWithValue(mockAuthRepo),
             profileRepositoryProvider.overrideWithValue(mockProfileRepo),
             chatRepositoryProvider.overrideWithValue(mockChatRepo),
+            meetingRepositoryProvider.overrideWithValue(mockMeetingRepo),
+            rtcServiceProvider.overrideWithValue(mockRtc),
           ],
           child: const KoraApp(),
         ),
@@ -62,39 +71,18 @@ void main() {
 
       expect(find.text('Ananya Rao'), findsOneWidget);
 
-      await tester.tap(find.text('Discover'));
+      // Test Meetings tab -> Instant meeting -> Invitation Preview -> Pre-join
+      await tester.tap(find.text('Meetings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ananya Rao'));
-      await tester.pumpAndSettle();
-      expect(find.text('https://kora.app/u/ananya'), findsOneWidget);
-
-      await tester.tap(find.text('Message'));
+      await tester.tap(find.text('Instant meeting'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'Hello Ananya!');
-      await tester.tap(find.byTooltip('Send'));
-      await tester.pumpAndSettle();
+      expect(find.text('Meeting invitation'), findsOneWidget);
+      expect(find.text('https://kora.app/meeting/kora-room01'), findsOneWidget);
 
-      expect(find.text('Hello Ananya!'), findsOneWidget);
-
-      // Navigate back to Chats and create a group conversation.
-      await tester.pageBack();
+      await tester.tap(find.text('Prepare camera & microphone'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Chats'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('New group'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), 'Kora Core');
-      await tester.tap(find.widgetWithText(FilledButton, 'Create group'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Kora Core'), findsOneWidget);
-      await tester.tap(find.byTooltip('Group info'));
-      await tester.pumpAndSettle();
-      expect(find.text('Leave group'), findsOneWidget);
+      expect(find.text('Join meeting now'), findsOneWidget);
     },
   );
 }

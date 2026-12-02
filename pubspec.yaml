@@ -41,6 +41,8 @@ dependencies:
   file_picker: ^13.4.1
   url_launcher: ^6.3.3
   uuid: ^4.6.0
+  zego_express_engine: ^3.25.0
+  permission_handler: ^12.0.3
 
 dev_dependencies:
   flutter_test:
